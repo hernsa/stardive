@@ -16,9 +16,11 @@ final class SessionController: ObservableObject {
         case microphoneDenied
         case noModelKey
         case missingKey(String)
+        case signInRequired
 
         var description: String {
             switch self {
+            case .signInRequired: "Tap Continue with ChatGPT to connect your plan."
             case .microphoneDenied: "Microphone access was denied."
             case .noModelKey: "Add an API key for your actions provider in Settings."
             case .missingKey(let provider): "Missing \(provider) API key. Add it in Settings or choose another model."
@@ -245,8 +247,15 @@ final class SessionController: ObservableObject {
         func logged(_ model: ChatCompletionsActionModel) -> LoggedActionModel {
             LoggedActionModel(model: model, log: log)
         }
+        if actionBackend == .chatGPT {
+            let auth = ChatGPTAuth.shared
+            guard auth.isSignedIn else { throw Failure.signInRequired }
+            return RetryingActionModel(ChatGPTActionModel(model: directModel) {
+                try await auth.accessToken()
+            })
+        }
         if actionBackend != .openRouter {
-            guard let key = SecretStore.get(actionBackend.keyProvider.account) else {
+            guard let provider = actionBackend.keyProvider, let key = SecretStore.get(provider.account) else {
                 throw Failure.missingKey(actionBackend.rawValue)
             }
             guard let config = actionBackend.configuration(apiKey: key, model: directModel) else {

@@ -87,7 +87,7 @@ final class DebugServer {
         case ("POST", "/secrets"):
             let values = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: String] ?? [:]
             for (key, value) in values {
-                guard let name = SecretStore.Name(rawValue: key), !value.isEmpty else { continue }
+                guard let name = SecretStore.Name(rawValue: key), name != .chatGPTAccount, !value.isEmpty else { continue }
                 SecretStore.set(value, for: name)
             }
         case ("POST", "/utterance"):

@@ -8,6 +8,20 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Actions") {
+                    ProviderPickerRow()
+                    if session.actionBackend == .chatGPT {
+                        ChatGPTControls()
+                    } else if session.actionBackend != .openRouter {
+                        TextField("Model ID", text: Binding(
+                            get: { session.directModel },
+                            set: { session.directModels[session.actionBackend.rawValue] = $0 }
+                        ), prompt: Text(session.actionBackend.defaultModel))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    }
+                }
+
                 Section {
                     ForEach(KeyProvider.allCases, id: \.self) { provider in
                         ProviderRow(provider: provider)
@@ -19,21 +33,6 @@ struct SettingsView: View {
                 }
 
                 Section("Models") {
-                    Picker("Actions provider", selection: $session.actionBackend) {
-                        ForEach(ActionBackend.allCases, id: \.self) { backend in
-                            Text(backend.rawValue).tag(backend)
-                        }
-                    }
-                    .disabled(!session.canConfigure)
-                    if session.actionBackend != .openRouter {
-                        TextField("Model ID", text: Binding(
-                            get: { session.directModel },
-                            set: { session.directModels[session.actionBackend.rawValue] = $0 }
-                        ), prompt: Text(session.actionBackend.defaultModel))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .disabled(!session.canConfigure)
-                    }
                     ModelPickers()
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
@@ -143,7 +142,7 @@ private struct ProviderRow: View {
     }
 }
 
-private struct KeyEditor: View {
+struct KeyEditor: View {
     let provider: KeyProvider
     @Binding var saved: Bool
     @EnvironmentObject private var session: SessionController
@@ -260,6 +259,7 @@ private struct KeyEditor: View {
                 saved = false
                 finishEditing()
                 session.settingsDidChange()
+                NotificationCenter.default.post(name: .providerKeysChanged, object: nil)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -279,6 +279,7 @@ private struct KeyEditor: View {
             return
         }
         saved = true
+        NotificationCenter.default.post(name: .providerKeysChanged, object: nil)
         finishEditing()
         session.settingsDidChange()
     }

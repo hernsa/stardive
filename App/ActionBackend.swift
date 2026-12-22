@@ -2,12 +2,16 @@ import ActionModels
 import Foundation
 
 enum ActionBackend: String, CaseIterable {
+    case chatGPT = "ChatGPT"
     case openRouter = "OpenRouter"
     case openAI = "OpenAI"
     case google = "Google Gemini"
 
-    var keyProvider: KeyProvider {
+    var title: String { self == .openAI ? "OpenAI API" : rawValue }
+
+    var keyProvider: KeyProvider? {
         switch self {
+        case .chatGPT: nil
         case .openRouter: .openRouter
         case .openAI: .openAI
         case .google: .google
@@ -16,7 +20,7 @@ enum ActionBackend: String, CaseIterable {
 
     var baseURL: URL? {
         switch self {
-        case .openRouter: nil
+        case .chatGPT, .openRouter: nil
         case .openAI: URL(string: "https://api.openai.com/v1")
         case .google: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")
         }
@@ -24,6 +28,7 @@ enum ActionBackend: String, CaseIterable {
 
     var defaultModel: String {
         switch self {
+        case .chatGPT: "Automatic"
         case .openRouter: ""
         case .openAI: "gpt-6.1-terra"
         case .google: "gemini-3.5-flash-lite"

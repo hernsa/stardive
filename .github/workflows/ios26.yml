@@ -39,6 +39,8 @@ jobs:
           zip -qry dist/Stardive.ipa Payload
       - name: Test runner message handling
         run: swift test --package-path Core/RunnerClient --filter EnvelopeTests
+      - name: Test ChatGPT responses and action parsing
+        run: swift test --package-path Core/ActionModels --filter 'ChatGPTActionModelTests|ActionLineParserTests|ServerSentEventDecoderTests'
       - name: Build iCTRL runner
         run: |
           make -C vendor/iCTRL ipa UNSIGNED=1

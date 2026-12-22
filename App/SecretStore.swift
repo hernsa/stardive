@@ -7,7 +7,7 @@ enum SecretStore {
     enum Name: String, CaseIterable {
         case openrouter, cerebras, gmi, soniox, openai, google
         /// The JSON-encoded pairing with the on-phone runner.
-        case runner
+        case runner, chatGPTAccount
     }
 
     /// Named after the app, so each build signed with its own bundle identifier keeps its own.
@@ -43,7 +43,7 @@ enum SecretStore {
 
     /// Which secrets are present, for status displays. Never the values.
     static var present: [String: Bool] {
-        Dictionary(uniqueKeysWithValues: Name.allCases.map { ($0.rawValue, get($0) != nil) })
+        Dictionary(uniqueKeysWithValues: Name.allCases.filter { $0 != .chatGPTAccount }.map { ($0.rawValue, get($0) != nil) })
     }
 
     private static func base(_ name: Name) -> [String: Any] {

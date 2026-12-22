@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var session: SessionController
+    @ObservedObject private var auth = ChatGPTAuth.shared
     @State private var showingSettings = false
 
     var body: some View {
@@ -33,6 +34,8 @@ struct ContentView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    QuickProviderControls()
+                        .disabled(!session.canConfigure)
                     ModelPickers()
                         .disabled(!session.canConfigure)
 
@@ -72,7 +75,7 @@ struct ContentView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(session.isRunning || session.isStarting ? .red : .blue)
-            .disabled(session.isStopping)
+            .disabled(session.isStopping || auth.isBusy)
             .accessibilityIdentifier("talk-button")
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
@@ -142,7 +145,7 @@ struct ModelPickers: View {
                     .onChange(of: session.canConfigure) { _, idle in
                         if !idle { showingActions = false }
                     }
-                } else {
+                } else if session.actionBackend != .chatGPT {
                     LabeledContent {
                         Text(actionTitle).lineLimit(2)
                     } label: {

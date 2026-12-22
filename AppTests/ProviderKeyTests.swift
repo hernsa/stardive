@@ -2,6 +2,16 @@ import XCTest
 @testable import Stardive
 
 final class ProviderKeyTests: XCTestCase {
+    func testPlanAndAPIKeyAreSeparate() {
+        XCTAssertNil(ActionBackend.chatGPT.keyProvider)
+        XCTAssertNil(ActionBackend.chatGPT.configuration(apiKey: "test", model: "example"))
+        XCTAssertEqual(ActionBackend.openAI.keyProvider, .openAI)
+        XCTAssertEqual(ActionBackend.google.keyProvider, .google)
+        XCTAssertEqual(ActionBackend.openRouter.keyProvider, .openRouter)
+        XCTAssertEqual(ActionBackend(rawValue: "OpenAI"), .openAI)
+        XCTAssertNotEqual(ActionBackend.chatGPT.rawValue, ActionBackend.openAI.rawValue)
+    }
+
     func testKeyInput() {
         XCTAssertEqual(KeyProvider.cleaned("  example-key\n"), "example-key")
         for input in ["", " \n", "two words", "value\r\nHeader: other", "bad\u{0}key"] {
