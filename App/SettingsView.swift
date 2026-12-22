@@ -19,6 +19,21 @@ struct SettingsView: View {
                 }
 
                 Section("Models") {
+                    Picker("Actions provider", selection: $session.actionBackend) {
+                        ForEach(ActionBackend.allCases, id: \.self) { backend in
+                            Text(backend.rawValue).tag(backend)
+                        }
+                    }
+                    .disabled(!session.canConfigure)
+                    if session.actionBackend != .openRouter {
+                        TextField("Model ID", text: Binding(
+                            get: { session.directModel },
+                            set: { session.directModels[session.actionBackend.rawValue] = $0 }
+                        ), prompt: Text(session.actionBackend.defaultModel))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .disabled(!session.canConfigure)
+                    }
                     ModelPickers()
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
@@ -108,7 +123,7 @@ private struct ProviderRow: View {
                     .background(provider == .openRouter ? Color.blue : Color.indigo, in: .rect(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(provider.rawValue)
-                    Text(provider == .openRouter ? "Actions and voice input" : "Optional live transcription")
+                    Text(provider.detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -178,9 +193,14 @@ private struct KeyEditor: View {
                 if replacing {
                     Text("The saved key stays in use until you save its replacement.")
                 } else {
-                    Text(provider == .openRouter
-                         ? "OpenRouter powers actions and can also transcribe your voice."
-                         : "Soniox transcribes as you speak. Without a key, Automatic uses Apple Speech.")
+                    switch provider {
+                    case .openRouter:
+                        Text("OpenRouter powers actions and can also transcribe your voice.")
+                    case .openAI, .google:
+                        Text("Choose \(provider.rawValue) as your Actions provider to send screenshots and commands directly to its API.")
+                    case .soniox:
+                        Text("Soniox transcribes as you speak. Without a key, Automatic uses Apple Speech.")
+                    }
                 }
             }
 

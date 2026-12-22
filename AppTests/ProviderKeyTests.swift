@@ -12,6 +12,8 @@ final class ProviderKeyTests: XCTestCase {
     func testConnectionRequestsOnlySendTheKeyToItsProvider() {
         for (provider, endpoint) in [
             (KeyProvider.openRouter, "https://openrouter.ai/api/v1/key"),
+            (.openAI, "https://api.openai.com/v1/models"),
+            (.google, "https://generativelanguage.googleapis.com/v1beta/openai/models"),
             (.soniox, "https://api.soniox.com/v1/models")
         ] {
             let request = provider.request(key: "example-key")
@@ -29,6 +31,10 @@ final class ProviderKeyTests: XCTestCase {
         XCTAssertEqual(KeyProvider.soniox.result(status: 200, data: speech), .accepted)
         XCTAssertNotEqual(KeyProvider.openRouter.result(status: 200, data: speech), .accepted)
         XCTAssertNotEqual(KeyProvider.soniox.result(status: 200, data: router), .accepted)
+        let models = Data(#"{"data":[{"id":"vision"}]}"#.utf8)
+        XCTAssertEqual(KeyProvider.openAI.result(status: 200, data: models), .accepted)
+        XCTAssertEqual(KeyProvider.google.result(status: 200, data: models), .accepted)
+        XCTAssertNotEqual(KeyProvider.openAI.result(status: 200, data: router), .accepted)
         for provider in KeyProvider.allCases {
             XCTAssertNotEqual(provider.result(status: 200, data: Data("Login".utf8)), .accepted)
             for code in [301, 401, 403, 429, 500] {

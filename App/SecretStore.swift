@@ -5,7 +5,7 @@ import Security
 /// disk in the clear, logged, or compiled into the app.
 enum SecretStore {
     enum Name: String, CaseIterable {
-        case openrouter, cerebras, gmi, soniox
+        case openrouter, cerebras, gmi, soniox, openai, google
         /// The JSON-encoded pairing with the on-phone runner.
         case runner
     }

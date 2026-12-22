@@ -101,41 +101,54 @@ struct ModelPickers: View {
     @State private var showingActions = false
 
     private var actionTitle: String {
+        if session.actionBackend != .openRouter {
+            let model = session.directModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            return model.isEmpty ? session.actionBackend.defaultModel : model
+        }
         switch session.actionChoice {
-        case .automatic: "Automatic"
-        case .model(let id): session.actionCatalog.model(id).name
+        case .automatic: return "Automatic"
+        case .model(let id): return session.actionCatalog.model(id).name
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 0) {
-                Button {
-                    showingActions = true
-                } label: {
-                    HStack {
-                        Label("Actions", systemImage: "hand.tap")
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Text(actionTitle)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.trailing)
-                            .foregroundStyle(.tint)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.bold())
-                            .foregroundStyle(.tertiary)
+                if session.actionBackend == .openRouter {
+                    Button {
+                        showingActions = true
+                    } label: {
+                        HStack {
+                            Label("Actions", systemImage: "hand.tap")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(actionTitle)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.trailing)
+                                .foregroundStyle(.tint)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.bold())
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.trailing, 8)
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.trailing, 8)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("action-model")
+                    .sheet(isPresented: $showingActions) {
+                        ActionModelPicker(catalog: session.actionCatalog)
+                    }
+                    .onChange(of: session.canConfigure) { _, idle in
+                        if !idle { showingActions = false }
+                    }
+                } else {
+                    LabeledContent {
+                        Text(actionTitle).lineLimit(2)
+                    } label: {
+                        Label("Actions", systemImage: "hand.tap")
+                    }
                     .frame(minHeight: 48)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("action-model")
-                .sheet(isPresented: $showingActions) {
-                    ActionModelPicker(catalog: session.actionCatalog)
-                }
-                .onChange(of: session.canConfigure) { _, idle in
-                    if !idle { showingActions = false }
                 }
                 Divider()
                 LabeledContent {

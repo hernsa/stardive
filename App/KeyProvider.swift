@@ -2,14 +2,36 @@ import Foundation
 
 enum KeyProvider: String, CaseIterable {
     case openRouter = "OpenRouter"
+    case openAI = "OpenAI"
+    case google = "Google Gemini"
     case soniox = "Soniox"
 
     var account: SecretStore.Name {
-        self == .openRouter ? .openrouter : .soniox
+        switch self {
+        case .openRouter: .openrouter
+        case .openAI: .openai
+        case .google: .google
+        case .soniox: .soniox
+        }
     }
 
     var dashboard: URL {
-        URL(string: self == .openRouter ? "https://openrouter.ai/settings/keys" : "https://console.soniox.com/")!
+        let url: String
+        switch self {
+        case .openRouter: url = "https://openrouter.ai/settings/keys"
+        case .openAI: url = "https://platform.openai.com/api-keys"
+        case .google: url = "https://aistudio.google.com/apikey"
+        case .soniox: url = "https://console.soniox.com/"
+        }
+        return URL(string: url)!
+    }
+
+    var detail: String {
+        switch self {
+        case .openRouter: "Actions and voice input"
+        case .openAI, .google: "Direct API for actions"
+        case .soniox: "Optional live transcription"
+        }
     }
 
     static func cleaned(_ input: String) -> String? {
@@ -19,8 +41,14 @@ enum KeyProvider: String, CaseIterable {
     }
 
     func request(key: String) -> URLRequest {
-        let endpoint = self == .openRouter ? "https://openrouter.ai/api/v1/key" : "https://api.soniox.com/v1/models"
-        var request = URLRequest(url: URL(string: endpoint)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        let endpoint: URL
+        switch self {
+        case .openRouter: endpoint = URL(string: "https://openrouter.ai/api/v1/key")!
+        case .openAI: endpoint = ActionBackend.openAI.baseURL!.appendingPathComponent("models")
+        case .google: endpoint = ActionBackend.google.baseURL!.appendingPathComponent("models")
+        case .soniox: endpoint = URL(string: "https://api.soniox.com/v1/models")!
+        }
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         return request
     }
@@ -45,7 +73,12 @@ enum KeyProvider: String, CaseIterable {
         case 429: return .limited
         case 200:
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            let valid = self == .openRouter ? json?["data"] is [String: Any] : json?["models"] is [[String: Any]]
+            let valid: Bool
+            switch self {
+            case .openRouter: valid = json?["data"] is [String: Any]
+            case .openAI, .google: valid = json?["data"] is [[String: Any]]
+            case .soniox: valid = json?["models"] is [[String: Any]]
+            }
             return valid ? .accepted : .unavailable
         default: return .unavailable
         }

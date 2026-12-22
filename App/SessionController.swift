@@ -20,7 +20,7 @@ final class SessionController: ObservableObject {
         var description: String {
             switch self {
             case .microphoneDenied: "Microphone access was denied."
-            case .noModelKey: "Add an OpenRouter API key in Settings to start."
+            case .noModelKey: "Add an API key for your actions provider in Settings."
             case .missingKey(let provider): "Missing \(provider) API key. Add it in Settings or choose another model."
             }
         }
@@ -29,6 +29,22 @@ final class SessionController: ObservableObject {
     static let shared = SessionController()
 
     let actionCatalog = ActionCatalog()
+    @Published var actionBackend = ActionBackend(rawValue: UserDefaults.standard.string(forKey: "actionBackend") ?? "") ?? .openRouter {
+        didSet {
+            UserDefaults.standard.set(actionBackend.rawValue, forKey: "actionBackend")
+            settingsDidChange()
+        }
+    }
+    @Published var directModels = UserDefaults.standard.dictionary(forKey: "directActionModels") as? [String: String] ?? [:] {
+        didSet {
+            UserDefaults.standard.set(directModels, forKey: "directActionModels")
+            settingsDidChange()
+        }
+    }
+    var directModel: String {
+        directModels[actionBackend.rawValue] ?? ""
+    }
+
     @Published var actionChoice = ActionChoice(rawValue: UserDefaults.standard.string(forKey: "actionModel") ?? "") ?? .automatic {
         didSet { UserDefaults.standard.set(actionChoice.rawValue, forKey: "actionModel") }
     }
@@ -228,6 +244,15 @@ final class SessionController: ObservableObject {
         let log = log
         func logged(_ model: ChatCompletionsActionModel) -> LoggedActionModel {
             LoggedActionModel(model: model, log: log)
+        }
+        if actionBackend != .openRouter {
+            guard let key = SecretStore.get(actionBackend.keyProvider.account) else {
+                throw Failure.missingKey(actionBackend.rawValue)
+            }
+            guard let config = actionBackend.configuration(apiKey: key, model: directModel) else {
+                throw Failure.noModelKey
+            }
+            return RetryingActionModel(logged(ChatCompletionsActionModel(config)))
         }
         let primary: (any ActionModel)?
         let secondary: (any ActionModel)?
