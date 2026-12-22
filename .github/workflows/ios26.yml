@@ -26,7 +26,6 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           mkdir dist
       - name: Build Stardive and Live Activity
-        id: app
         run: |
           xcodegen generate
           xcodebuild -quiet -project Stardive.xcodeproj -scheme Stardive -configuration Release \
@@ -38,8 +37,9 @@ jobs:
           codesign --force --sign - Payload/Stardive.app
           codesign --verify --deep Payload/Stardive.app
           zip -qry dist/Stardive.ipa Payload
+      - name: Test runner message handling
+        run: swift test --package-path Core/RunnerClient --filter EnvelopeTests
       - name: Build iCTRL runner
-        if: success() || failure() && steps.app.outcome == 'failure'
         run: |
           make -C vendor/iCTRL ipa UNSIGNED=1
           cp vendor/iCTRL/release/iCTRLUITests-Runner.ipa dist/
