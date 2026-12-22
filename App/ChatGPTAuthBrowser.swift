@@ -5,7 +5,7 @@ import UIKit
 
 /// Use a system browser in the foreground so iOS keeps the loopback server running.
 @MainActor
-final class ChatGPTAuthBrowser: NSObject, SFSafariViewControllerDelegate {
+final class ChatGPTAuthBrowser: NSObject, @preconcurrency SFSafariViewControllerDelegate {
     struct Grant {
         let client: String
         let redirect: String

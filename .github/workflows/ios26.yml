@@ -55,13 +55,21 @@ jobs:
         run: swift test --package-path Core/RunnerClient --filter EnvelopeTests
       - name: Test ChatGPT responses and action parsing
         run: swift test --package-path Core/ActionModels --filter 'ChatGPTActionModelTests|ActionLineParserTests|ServerSentEventDecoderTests'
+      # Xcode 26.3 has a different XCTest binary layout. Only the 26.5
+      # toolchain supports packaging the vendored runner compatibility shim.
       - name: Build iCTRL runner
+        if: contains(env.DEVELOPER_DIR, 'Xcode_26.5')
         run: |
           make -C vendor/iCTRL ipa UNSIGNED=1
           cp vendor/iCTRL/release/iCTRLUITests-Runner.ipa dist/
       - name: Verify packages
         run: |
-          python3 tools/check_ipas.py dist
+          if [[ "$DEVELOPER_DIR" == *Xcode_26.5* ]]; then
+            python3 tools/check_ipas.py dist
+          else
+            python3 tools/check_ipas.py dist --app-only
+            echo "App-only build. Keep the existing iCTRL runner." >> "$GITHUB_STEP_SUMMARY"
+          fi
           cd dist
           shasum -a 256 *.ipa > SHA256SUMS
       - uses: actions/upload-artifact@v6

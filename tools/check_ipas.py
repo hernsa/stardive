@@ -31,6 +31,8 @@ def check_binary(data, name):
 
 for app, plugin in [("Stardive", "StardiveWidgets.appex"),
                     ("iCTRLUITests-Runner", "iCTRLUITests.xctest")]:
+    if app == "iCTRLUITests-Runner" and sys.argv[2:] == ["--app-only"]:
+        continue
     with zipfile.ZipFile(Path(sys.argv[1]) / (app + ".ipa")) as z:
         if z.testzip() or any(n.endswith(".mobileprovision") for n in z.namelist()):
             raise ValueError(f"{app}: corrupted archive or bundled profile")
