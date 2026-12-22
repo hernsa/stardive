@@ -23,13 +23,25 @@ final class AudioInputMonitor {
         self.pause = pause
         self.resume = resume
         self.fail = fail
-        observe(AVAudioSession.didBecomeInactiveNotification) { monitor, notification in
-            guard let context = notification.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext else { return }
-            monitor.deactivated(by: context.source)
-        }
-        observe(AVAudioSession.resumptionRecommendationNotification) { monitor, notification in
-            guard let context = notification.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext else { return }
-            monitor.resumption(context.recommendation)
+        observe(AVAudioSession.interruptionNotification) { monitor, notification in
+            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            switch type {
+            case .began:
+                guard !monitor.interrupted else { return }
+                monitor.interrupted = true
+                monitor.suspend()
+            case .ended:
+                guard monitor.interrupted else { return }
+                monitor.interrupted = false
+                let options = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                if AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) {
+                    monitor.recover()
+                } else {
+                    monitor.failed("Microphone interrupted. Tap Talk to start again.")
+                }
+            @unknown default: break
+            }
         }
         observe(AVAudioSession.routeChangeNotification) { monitor, notification in
             guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt else { return }
@@ -44,23 +56,6 @@ final class AudioInputMonitor {
             monitor.recover()
         }
         observe(AVAudioSession.mediaServicesWereResetNotification) { monitor, _ in monitor.recover() }
-    }
-
-    func deactivated(by source: AVAudioSession.DeactivationSource) {
-        // Replacing our own tap deactivates the session too. Only the system can interrupt it.
-        guard source == .system, !interrupted, !observers.isEmpty else { return }
-        interrupted = true
-        suspend()
-    }
-
-    func resumption(_ recommendation: AVAudioSession.ResumptionRecommendation) {
-        guard interrupted, !observers.isEmpty else { return }
-        interrupted = false
-        if recommendation == .shouldResume {
-            recover()
-        } else {
-            failed("Microphone interrupted. Tap Talk to start again.")
-        }
     }
 
     private func observe(_ name: Notification.Name, _ handle: @escaping (AudioInputMonitor, Notification) -> Void) {
