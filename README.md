@@ -4,6 +4,13 @@
   <strong>Tell your iPhone what to do, and watch&nbsp;it&nbsp;happen.</strong>
 </p>
 
+> **iOS 26 fork** · Download the device build from a successful [ios26 workflow](https://github.com/hernsa/stardive/actions/workflows/ios26.yml?query=branch%3Aios26). The upstream release links and iOS 27 instructions below refer to the original project.
+>
+> On the home screen choose **Provider → ChatGPT → Continue with ChatGPT**. Choose your workspace in the browser and allow plan usage if offered. Tap the pencil to give this connection a local name. To add a different workspace, sign out, then choose **Use another workspace → Add workspace**. Access depends on [plan and workspace permissions](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites).
+>
+> To use an API key, select **OpenAI API**, **Google Gemini** or **OpenRouter**, then tap the key button to add, test, replace or remove it. Choose **Apple Speech** for voice without a separate transcription key. Stop the session to change providers. ChatGPT never falls back to a paid API key. Commands and screen content are shared with the chosen action provider. Keep countdowns on and close sensitive apps first.
+
+
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-blue?style=flat" alt="Apache 2.0 license"></a>
   <a href="#getting-started"><img src="https://img.shields.io/badge/iOS-27%2B-555?style=flat" alt="iOS 27 or newer"></a>

@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
@@ -25,6 +25,10 @@ jobs:
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
           cd "$GITHUB_WORKSPACE"
           mkdir dist
+      - name: Check ChatGPT account isolation
+        run: |
+          swiftc App/ChatGPTAccounts.swift tools/check_chatgpt_accounts.swift -o "$RUNNER_TEMP/accounts"
+          "$RUNNER_TEMP/accounts"
       - name: Build Stardive and Live Activity
         run: |
           xcodegen generate

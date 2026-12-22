@@ -23,37 +23,44 @@ final class ChatGPTAuth: ObservableObject {
     @Published private(set) var isBusy = false
     @Published private(set) var signingOut = false
     @Published private(set) var errorMessage: String?
-    var hasRegistration: Bool { account != nil }
+    private typealias Tokens = ChatGPTAccounts.Tokens
+    private typealias Account = ChatGPTAccounts.Account
+    @Published private var store = ChatGPTAccounts()
+    private var account: Account? { store.current }
+    var activeLabel: String { account?.label ?? "ChatGPT" }
+    var labels: [String] { store.accounts.map(\.label) }
 
-    private struct Tokens: Codable {
-        let access, refresh, id, scope: String
-        let expires: Date
+    func rename(_ value: String) {
+        let label = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isBusy, renewal == nil, var current = account, !label.isEmpty,
+              label.count <= 40, !labels.contains(label) else { return }
+        current.label = label
+        do { try save(current) }
+        catch { errorMessage = ChatGPTAuthError.keychain.localizedDescription }
     }
-    private struct Account: Codable {
-        let client, subject: String
-        var tokens: Tokens?
-    }
+
     private struct Reply: Decodable {
         let access_token: String
         let expires_in: Double
         let id_token, scope, refresh_token: String?
     }
-    private var account: Account?
     private var browser: ChatGPTAuthBrowser?
     private var renewal: Task<String, Error>?
     private let session = URLSession(configuration: .ephemeral)
 
     private init() {
         if let json = SecretStore.get(.chatGPTAccount) {
-            account = try? JSONDecoder().decode(Account.self, from: Data(json.utf8))
+            store = (try? JSONDecoder().decode(ChatGPTAccounts.self, from: Data(json.utf8))) ?? ChatGPTAccounts()
             isSignedIn = account?.tokens != nil
         }
     }
 
     private func save(_ record: Account) throws {
-        let json = String(decoding: try JSONEncoder().encode(record), as: UTF8.self)
+        var next = store
+        next.remember(record)
+        let json = String(decoding: try JSONEncoder().encode(next), as: UTF8.self)
         guard SecretStore.set(json, for: .chatGPTAccount) else { throw ChatGPTAuthError.keychain }
-        account = record
+        store = next
         isSignedIn = record.tokens != nil
     }
 
@@ -62,12 +69,12 @@ final class ChatGPTAuth: ObservableObject {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    func signIn(newWorkspace: Bool = false) async {
+    func signIn(savedLabel: String? = nil) async {
         guard !isBusy, !isSignedIn else { return }
         errorMessage = nil
         isBusy = true
         defer { browser = nil; isBusy = false }
-        let previous = newWorkspace ? nil : account
+        let previous = store.accounts.first { $0.label == savedLabel }
         let defaults = UserDefaults.standard
         let host = defaults.string(forKey: "chatgpt.host") ?? "urn:uuid:" + UUID().uuidString.lowercased()
         defaults.set(host, forKey: "chatgpt.host")
@@ -78,14 +85,26 @@ final class ChatGPTAuth: ObservableObject {
         browser = login
         do {
             let grant = try await login.authorize(client: previous?.client, host: host, nonce: nonce, challenge: challenge)
+            var record: Account
+            if let known = store.accounts.first(where: { $0.client == grant.client }) {
+                record = known
+            } else {
+                var number = labels.count + 1
+                while labels.contains("Workspace \(number)") { number += 1 }
+                record = Account(client: grant.client, label: "Workspace \(number)")
+                // Retry a failed exchange with the issued ID, never the bootstrap ID.
+                try save(record)
+            }
             let reply = try await exchange(["grant_type": "authorization_code", "client_id": grant.client,
                                             "code": grant.code, "code_verifier": verifier, "redirect_uri": grant.redirect])
             guard let id = reply.id_token else { throw ChatGPTAuthError.identity }
             let subject = try await ChatGPTAuthIdentity.subject(idToken: id, client: grant.client, nonce: nonce)
-            guard previous == nil || previous?.subject == subject else { throw ChatGPTAuthError.identity }
+            guard store.accepts(client: grant.client, subject: subject) else { throw ChatGPTAuthError.identity }
             let tokens = try validated(reply, previous: nil)
             guard browser === login else { throw CancellationError() }
-            try save(Account(client: grant.client, subject: subject, tokens: tokens))
+            record.subject = subject
+            record.tokens = tokens
+            try save(record)
         } catch is CancellationError {
         } catch {
             errorMessage = ((error as? ChatGPTAuthError) ?? .network).localizedDescription
@@ -168,19 +187,19 @@ final class ChatGPTAuth: ObservableObject {
             _ = await renewal?.result
             guard var current = account, let tokens = current.tokens else { return }
             isSignedIn = false
-            current.tokens = nil
-            do { try save(current) }
-            catch {
-                isSignedIn = true
-                errorMessage = ChatGPTAuthError.keychain.localizedDescription
-                return
-            }
             var revoked = false
             for attempt in 0...1 {
                 if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
                 let result = try? await post("revoke", fields: ["token": tokens.refresh,
                                       "token_type_hint": "refresh_token", "client_id": current.client])
                 if result?.1 == 200 { revoked = true; break }
+            }
+            current.tokens = nil
+            do { try save(current) }
+            catch {
+                isSignedIn = true
+                errorMessage = ChatGPTAuthError.keychain.localizedDescription
+                return
             }
             if !revoked { errorMessage = "Signed out locally. Disconnect Stardive in ChatGPT Settings to confirm revocation." }
         }

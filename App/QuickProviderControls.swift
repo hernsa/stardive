@@ -75,6 +75,8 @@ struct ChatGPTControls: View {
     @State private var models: [ChatGPTActionModel.Entry] = []
     @State private var loadFailed = false
     @State private var reload = 0
+    @State private var rename = false
+    @State private var label = ""
     @State private var confirmLogout = false
 
     private var selection: Binding<String> {
@@ -101,6 +103,22 @@ struct ChatGPTControls: View {
                     Button("Sign out") { confirmLogout = true }
                         .font(.subheadline)
                 }
+                Button {
+                    label = auth.activeLabel
+                    rename = true
+                } label: {
+                    Label(auth.activeLabel, systemImage: "pencil")
+                }
+                .alert("Name this workspace", isPresented: $rename) {
+                    TextField("Workspace name", text: $label)
+                    Button("Save") { auth.rename(label) }
+                        .disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                  auth.labels.contains(label.trimmingCharacters(in: .whitespacesAndNewlines)) ||
+                                  label.count > 40)
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Choose a unique name for this iPhone. This won’t rename anything in ChatGPT.")
+                }
                 Picker("Actions", selection: selection) {
                     Text("Automatic").tag("")
                     if !selection.wrappedValue.isEmpty,
@@ -119,14 +137,18 @@ struct ChatGPTControls: View {
                 }
             } else {
                 Button {
-                    Task { await auth.signIn() }
+                    Task { await auth.signIn(savedLabel: auth.activeLabel) }
                 } label: {
                     Text("Continue with ChatGPT").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                if auth.hasRegistration {
-                    Button("Use another workspace") {
-                        Task { await auth.signIn(newWorkspace: true) }
+                if !auth.labels.isEmpty {
+                    Text("Last used · \(auth.activeLabel)").font(.footnote)
+                    Menu("Use another workspace") {
+                        ForEach(auth.labels, id: \.self) { name in
+                            Button(name) { Task { await auth.signIn(savedLabel: name) } }
+                        }
+                        Button("Add workspace") { Task { await auth.signIn() } }
                     }
                 }
                 Text("Allow plan usage when prompted. OpenAI receives your commands and screen content during actions. Voice input is configured separately.")
