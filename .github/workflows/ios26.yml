@@ -3,14 +3,20 @@ on:
   push:
     branches: [ios26]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner pool
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-26, macos-26-intel]
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 25
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ (inputs.runner == 'macos-26' || inputs.runner == 'macos-26-intel') && '26.5' || '26.3' }}.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
         with:
