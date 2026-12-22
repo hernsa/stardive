@@ -41,3 +41,6 @@ for app, plugin in [("Stardive", "StardiveWidgets.appex"),
             version = tuple(map(int, info["MinimumOSVersion"].split(".")))
             if version > (26, 0, 0):
                 raise ValueError(f"{folder}: plist requires {version}")
+        if plugin.endswith(".xctest"):
+            shim = root + "Frameworks/libXCTCompatShim.dylib"
+            check_binary(z.read(shim), shim)
