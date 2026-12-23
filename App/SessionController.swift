@@ -53,6 +53,9 @@ final class SessionController: ObservableObject {
     @Published var voiceChoice = VoiceChoice(rawValue: UserDefaults.standard.string(forKey: "voiceModel") ?? "") ?? .automatic {
         didSet { UserDefaults.standard.set(voiceChoice.rawValue, forKey: "voiceModel") }
     }
+    @Published var watchesScreen = UserDefaults.standard.bool(forKey: "watchesScreen") {
+        didSet { UserDefaults.standard.set(watchesScreen, forKey: "watchesScreen") }
+    }
     @Published var skipActionCountdowns = UserDefaults.standard.bool(forKey: "skipActionCountdowns") {
         didSet { UserDefaults.standard.set(skipActionCountdowns, forKey: "skipActionCountdowns") }
     }
@@ -131,6 +134,7 @@ final class SessionController: ObservableObject {
             self.phone = phone
             var config = AgentLoopConfig()
             if skipActionCountdowns { config.confirmationSeconds = 0 }
+            if watchesScreen { config.glanceFreshness = 1.4 }
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
             modelName = model.name
@@ -141,6 +145,14 @@ final class SessionController: ObservableObject {
                 log.add("test session: speech is not recognised")
             }
             follow(loop)
+            if watchesScreen, listening {
+                work.append(Task { [weak self] in
+                    while !Task.isCancelled, let self, self.loop === loop {
+                        await loop.refreshScreenContext()
+                        try? await Task.sleep(for: .milliseconds(850))
+                    }
+                })
+            }
         }
         self.startup = startup
         do {

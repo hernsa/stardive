@@ -63,6 +63,12 @@ struct SettingsView: View {
                          : "By default, Stardive gives you three seconds to cancel actions it identifies as risky.")
                 }
 
+                Section {
+                    Toggle("Watch screen while listening", isOn: $session.watchesScreen)
+                } footer: {
+                    Text("Keeps a recent screen image on the phone during Talk. Stardive sends screen context to your model when working on a screen task.")
+                }
+
                 Section("Diagnostics") {
                     NavigationLink("Recent taps") { RecentTapsView() }
                         .accessibilityIdentifier("recent-taps")

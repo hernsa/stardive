@@ -163,10 +163,9 @@ final class FakeRunnerTests: XCTestCase {
             case "page_source": return .rpcError(code: -32000, message: "Could not snapshot the accessibility tree.")
             case "device_info": return .result(["point_width": 414, "point_height": 896,
                                                  "system": ["foreground_app": "calculator"]])
-            case "screen_text": return .result(["items": .array([
+            case "screen_text": return .result(["data": "AQID", "items": .array([
                 ["label": "outside", "x": 500, "y": 20, "width": 30, "height": 20],
                 ["label": "5", "x": 100, "y": 200, "width": 30, "height": 20]])])
-            case "screenshot": return .result(["data": "AQID", "point_width": 414, "point_height": 896])
             default: return .rpcError(code: -32601, message: "Unexpected call")
             }
         }
@@ -177,6 +176,22 @@ final class FakeRunnerTests: XCTestCase {
         XCTAssertEqual(seen.elements, [ScreenElement(index: 1, kind: "OCRText", label: "5",
             x: 100, y: 200, width: 30, height: 20)])
         XCTAssertEqual(runner.calls.filter { $0.method == "page_source" }.count, 2)
+    }
+
+    func testSnapshotWithTinyLegacyFrameShowsRecoveryMessage() async throws {
+        let runner = try await FakeRunner { call in
+            switch call.method {
+            case "page_source": return .rpcError(code: -32000, message: "Could not snapshot the accessibility tree.")
+            case "device_info": return .result(["point_width": 414, "point_height": 896])
+            case "screen_text": return .rpcError(code: -32000, message: "OCR failed: The image is too small (2 x 2)")
+            default: return .rpcError(code: -32601, message: "Unexpected call")
+            }
+        }
+        defer { runner.stop() }
+        await assertThrows(.screenUnavailable) {
+            _ = try await runner.client().observe(includeImage: false)
+        }
+        XCTAssertEqual(runner.calls.last?.method, "screen_text")
     }
 
     func testSnapshotUnrelatedErrorsAreNotRetried() async throws {

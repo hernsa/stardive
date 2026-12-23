@@ -6,6 +6,8 @@
 
 > **iOS 26 fork** · Download the device build from a successful [ios26 workflow](https://github.com/hernsa/stardive/actions/workflows/ios26.yml?query=branch%3Aios26). The upstream release links and iOS 27 instructions below refer to the original project.
 >
+> **Ask or control** · Type a question on the Stardive screen without connecting iCTRL. During Talk, enable Use screen and controls below the composer to type an instruction for the phone. Say “Just answer” at the start of a spoken question to ask without using the screen. Settings → Watch screen while listening keeps a recent frame available on the device. The model receives individual frames when it makes a screen decision.
+>
 > **Replies on iOS 26** · Answers, results and errors stay at the top of Stardive until the next Talk session. Expand Earlier replies to review up to 20 items. Turn on Reply banners and allow alerts to see a preview while another app is open. iOS controls banner visibility and Lock Screen previews. The latest notification replaces the previous one. Leave banners off for sensitive tasks.
 >
 > If iCTRL cannot snapshot the accessibility tree, Stardive retries the screen read once and can use on-device text recognition. Text recognition can miss icons and misread controls. Keep countdowns enabled and watch each action.

@@ -270,6 +270,13 @@ public actor AgentLoop {
             begin(heard, isSpoken: false, at: now)
             return
         }
+        refreshScreenContext()
+    }
+
+    /// Keeps a recent observation available during a Talk session. Captures at most one
+    /// frame at a time and skips capture during work, so reads cannot delay a gesture.
+    public func refreshScreenContext() {
+        let now = clock.now()
         let hasFreshGlance = glance.map { now.timeIntervalSince($0.startedAt) < config.glanceFreshness } ?? false
         guard unfinishedWork == 0, !isGlancing, !hasFreshGlance else { return }
         isGlancing = true
@@ -917,7 +924,7 @@ public actor AgentLoop {
         let now = clock.now()
         if let unsettledSince, now.timeIntervalSince(unsettledSince) < Self.unsettledWindow {
             return try await settledLook()
-        } else if let glance, now.timeIntervalSince(glance.finishedAt) <= config.glanceFreshness {
+        } else if let glance, now.timeIntervalSince(glance.seen.capturedAt) <= config.glanceFreshness {
             // Counted from when the look came back: a slow look (the Home Screen takes most of
             // a second) is no older than one made now would be.
             return glance.seen

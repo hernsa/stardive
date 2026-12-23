@@ -85,6 +85,20 @@ final class TaskTests: XCTestCase {
         XCTAssertEqual(h.phone.performed.values, [])
     }
 
+    func testGreetingUsesModelWithoutObservingPhone() async {
+        let h = Harness()
+        h.model.reply(.say(text: "Hello!"), .done(summary: "Answered"))
+
+        await h.say("hello hello")
+        await h.backToListening()
+
+        XCTAssertEqual(h.model.requests.count, 1)
+        XCTAssertEqual(h.model.requests.first?.answerOnly, true)
+        XCTAssertNil(h.model.requests.first?.observation.jpeg)
+        XCTAssertEqual(h.phone.performed.values, [])
+        XCTAssertTrue(h.statusLines.contains("done Done|Hello!"))
+    }
+
     // MARK: Stale batches
 
     func testActionsWrittenForAScreenThatATapChangedAreDropped() async {
