@@ -924,7 +924,7 @@ public actor AgentLoop {
         let now = clock.now()
         if let unsettledSince, now.timeIntervalSince(unsettledSince) < Self.unsettledWindow {
             return try await settledLook()
-        } else if let glance, now.timeIntervalSince(glance.seen.capturedAt) <= config.glanceFreshness {
+        } else if let glance, now.timeIntervalSince(glance.finishedAt) <= config.glanceFreshness {
             // Counted from when the look came back: a slow look (the Home Screen takes most of
             // a second) is no older than one made now would be.
             return glance.seen

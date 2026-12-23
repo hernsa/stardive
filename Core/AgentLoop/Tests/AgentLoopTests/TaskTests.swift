@@ -93,8 +93,9 @@ final class TaskTests: XCTestCase {
         await h.backToListening()
 
         XCTAssertEqual(h.model.requests.count, 1)
-        XCTAssertEqual(h.model.requests.first?.answerOnly, true)
-        XCTAssertNil(h.model.requests.first?.observation.jpeg)
+        XCTAssertEqual(h.model.requests.values.first?.answerOnly, true)
+        XCTAssertTrue(h.phone.looks.values.isEmpty)
+        XCTAssertNil(h.model.requests.values.first?.observation.jpeg)
         XCTAssertEqual(h.phone.performed.values, [])
         XCTAssertTrue(h.statusLines.contains("done Done|Hello!"))
     }
