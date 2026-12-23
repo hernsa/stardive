@@ -7535,7 +7535,7 @@ class ActionHandler {
         ]
         // Supply the same frame Vision read so the model and OCR coordinates agree.
         if cmd.format == "jpeg", let image {
-            let jpeg = Self.encodeJPEG(image, targetPixels: frame, quality: 0.5)
+            let jpeg = Self.encodeJPEG(image, targetPixels: frame.size, quality: 0.5)
             result["data"] = .string(jpeg.base64EncodedString())
         }
         if !overlayText.isEmpty { result["overlay_text"] = .array(overlayText) }
