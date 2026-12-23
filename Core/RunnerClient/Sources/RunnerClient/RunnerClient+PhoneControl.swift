@@ -7,8 +7,28 @@ extension RunnerClient: PhoneControl {
     /// chosen, labelled and numbered as `ElementList` describes. `capturedAt` is when the requests
     /// were sent.
     public func observe(includeImage: Bool) async throws -> Observation {
+        do {
+            return try await readTree(includeImage: includeImage, shallow: false)
+        } catch RunnerError.rpc(-32000, let message) where message.hasPrefix("Could not snapshot the accessibility tree") {
+            // A launch or transition can invalidate both the tree and its parallel JPEG.
+            // Retry the entire observation once. Never replay gestures or other RPC errors.
+            try await Task.sleep(for: .milliseconds(400))
+            do {
+                return try await readTree(includeImage: includeImage, shallow: true)
+            } catch RunnerError.rpc(-32000, let detail) where detail.hasPrefix("Could not snapshot the accessibility tree") {
+                try Task.checkCancellation()
+                return try await readScreenText(includeImage: includeImage)
+            }
+        }
+    }
+
+    private func readTree(includeImage: Bool, shallow: Bool) async throws -> Observation {
+        try Task.checkCancellation()
         let sentAt = Date()
-        async let page = call("page_source", ["visible_only": true])
+        let params: [String: JSONValue] = shallow
+            ? ["visible_only": true, "max_depth": 18, "max_children": 201]
+            : ["visible_only": true]
+        async let page = call("page_source", params)
         let image = includeImage ? try await screenshot() : nil
         var tree = try await page
         // After a long feed, iCTRL can suppress the whole tree for a minute, even
@@ -39,6 +59,44 @@ extension RunnerClient: PhoneControl {
             appBundleID: tree["bundle_id"]?.stringValue ?? "",
             keyboardVisible: tree["keyboard"]?["visible"]?.boolValue ?? nodes.contains { $0.kind == "Keyboard" },
             capturedAt: sentAt)
+    }
+
+    // iCTRL's screen_text uses Vision on the display without requiring a working
+    // accessibility tree. Keep OCR labels distinct from real controls for RiskGate.
+    private func readScreenText(includeImage: Bool) async throws -> Observation {
+        let before = try await call("device_info")
+        if before["system"]?["screen_locked"]?.boolValue == true { throw RunnerError.phoneLocked }
+        guard let width = before["point_width"]?.doubleValue, width > 0,
+              let height = before["point_height"]?.doubleValue, height > 0 else {
+            throw RunnerError.invalidResponse("Missing screen size. Restart iCTRL.")
+        }
+        let app = before["system"]?["foreground_app"]?.stringValue ?? ""
+        let start = Date()
+        let result = try await call("screen_text")
+        try Task.checkCancellation()
+        var elements: [ScreenElement] = []
+        for item in result["items"]?.arrayValue ?? [] {
+            guard let text = item["label"]?.stringValue, !text.isEmpty,
+                  let x = item["x"]?.doubleValue, let y = item["y"]?.doubleValue,
+                  let w = item["width"]?.doubleValue, let h = item["height"]?.doubleValue,
+                  x >= 0, y >= 0, w > 0, h > 0, x + w <= width, y + h <= height else { continue }
+            elements.append(ScreenElement(index: elements.count + 1, kind: "OCRText", label: text,
+                                          x: x, y: y, width: w, height: h))
+        }
+        guard !elements.isEmpty else {
+            throw RunnerError.invalidResponse("No readable controls or text. Unlock the phone and restart iCTRL.")
+        }
+        let image = includeImage ? try await screenshot() : nil
+        let after = try await call("device_info")
+        if after["system"]?["screen_locked"]?.boolValue == true { throw RunnerError.phoneLocked }
+        guard (after["system"]?["foreground_app"]?.stringValue ?? "") == app,
+              after["point_width"]?.doubleValue == width, after["point_height"]?.doubleValue == height,
+              (image?.width ?? width) == width, (image?.height ?? height) == height else {
+            throw RunnerError.invalidResponse("Screen changed during text recognition. Try again.")
+        }
+        try Task.checkCancellation()
+        return Observation(jpeg: image?.jpeg, width: width, height: height, elements: elements,
+                           appBundleID: app, capturedAt: start)
     }
 
     /// Sends one action and returns as soon as the runner has performed it. Every gesture passes

@@ -57,6 +57,8 @@ struct ContentView: View {
 
             if !session.problem.isEmpty {
                 Text(session.problem)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
                     .font(.footnote)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)

@@ -21,6 +21,14 @@ final class RiskGateTests: XCTestCase {
         XCTAssertEqual(risk(ofTapping: "Button", "Arrow", identifier: "compose.send-message"), "Tap Arrow")
     }
 
+    func testScreenRecognitionCountdown() {
+        let screen = Screens.screen(app: "app", Screens.column([("OCRText", "Next", "")]))
+        for action in [Action.tap(element: 1), .tapPoint(x: 1, y: 2), .enter, .type(text: "Hi")] {
+            XCTAssertNotNil(RiskGate.risk(of: action, in: screen))
+        }
+        XCTAssertNil(RiskGate.risk(of: .home, in: screen))
+    }
+
     func testOrdinaryControlsAreNotRisky() {
         for label in ["Back", "Maps", "Search", "Posts", "Payments", "Order history", "Sender", "Cancel", "Done", "Compose"] {
             XCTAssertNil(risk(ofTapping: "Button", label), label)

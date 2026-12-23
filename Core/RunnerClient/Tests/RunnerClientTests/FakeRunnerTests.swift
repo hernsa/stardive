@@ -144,6 +144,50 @@ final class FakeRunnerTests: XCTestCase {
 
     // MARK: - observe
 
+    func testSnapshotRetryRecoversTree() async throws {
+        let runner = try await FakeRunner { call in
+            guard call.params["max_depth"] != nil else {
+                return .rpcError(code: -32000, message: "Could not snapshot the accessibility tree. Wait.")
+            }
+            return .result(["source": "Application, {{0, 0}, {440, 956}}", "bundle_id": "calculator"])
+        }
+        defer { runner.stop() }
+        let seen = try await runner.client().observe(includeImage: false)
+        XCTAssertEqual(seen.appBundleID, "calculator")
+        XCTAssertEqual(runner.calls.map(\.method), ["page_source", "page_source"])
+    }
+
+    func testSnapshotFallbackUsesVisibleText() async throws {
+        let runner = try await FakeRunner { call in
+            switch call.method {
+            case "page_source": return .rpcError(code: -32000, message: "Could not snapshot the accessibility tree.")
+            case "device_info": return .result(["point_width": 414, "point_height": 896,
+                                                 "system": ["foreground_app": "calculator"]])
+            case "screen_text": return .result(["items": .array([
+                ["label": "outside", "x": 500, "y": 20, "width": 30, "height": 20],
+                ["label": "5", "x": 100, "y": 200, "width": 30, "height": 20]])])
+            case "screenshot": return .result(["data": "AQID", "point_width": 414, "point_height": 896])
+            default: return .rpcError(code: -32601, message: "Unexpected call")
+            }
+        }
+        defer { runner.stop() }
+        let seen = try await runner.client().observe(includeImage: true)
+        XCTAssertEqual(seen.appBundleID, "calculator")
+        XCTAssertEqual(seen.jpeg, Data([1, 2, 3]))
+        XCTAssertEqual(seen.elements, [ScreenElement(index: 1, kind: "OCRText", label: "5",
+            x: 100, y: 200, width: 30, height: 20)])
+        XCTAssertEqual(runner.calls.filter { $0.method == "page_source" }.count, 2)
+    }
+
+    func testSnapshotUnrelatedErrorsAreNotRetried() async throws {
+        let runner = try await FakeRunner { _ in .rpcError(code: -32000, message: "Blocked") }
+        defer { runner.stop() }
+        await assertThrows(RunnerError.rpc(code: -32000, message: "Blocked")) {
+            _ = try await runner.client().observe(includeImage: false)
+        }
+        XCTAssertEqual(runner.calls.count, 1)
+    }
+
     func testLongFeedFallbackRecoversNamedControlsFromOneShallowRead() async throws {
         let runner = try await FakeRunner { call in
             guard call.method == "page_source" else {

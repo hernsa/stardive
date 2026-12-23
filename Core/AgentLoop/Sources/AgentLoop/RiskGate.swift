@@ -25,6 +25,15 @@ import StardiveProtocol
 enum RiskGate {
     /// What is about to happen, when `action` needs a countdown; nil when it does not.
     static func risk(of action: Action, in observation: Observation) -> String? {
+        // Vision can miss control labels and cannot distinguish a keyboard from a Send button.
+        if observation.elements.first?.kind == "OCRText" {
+            switch action {
+            case .tap, .tapPoint: return "Tap using screen recognition"
+            case .enter: return "Press Return using screen recognition"
+            case .type: return "Type using screen recognition"
+            default: break
+            }
+        }
         switch action {
         case .tap, .tapPoint:
             guard let target = observation.target(of: action), !isNeverRisky(target),
