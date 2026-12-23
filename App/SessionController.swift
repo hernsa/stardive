@@ -64,6 +64,7 @@ final class SessionController: ObservableObject {
     @Published private(set) var label = "Idle"
     @Published private(set) var heard = ""
     @Published private(set) var utterances: [String] = []
+    @Published private(set) var replies = SessionReplies()
     @Published private(set) var problem = ""
     @Published private(set) var level: Float = 0
 
@@ -110,6 +111,8 @@ final class SessionController: ObservableObject {
         }
         problem = ""
         utterances = []
+        replies = SessionReplies()
+        ReplyBanners.shared.clear()
         lastTask = nil
         log.add("session started")
         phase = .thinking
@@ -434,6 +437,9 @@ final class SessionController: ObservableObject {
 
     private func apply(_ status: AgentStatus) {
         guard inputMonitor?.paused != true else { return }
+        if let item = replies.receive(status) {
+            ReplyBanners.shared.send(item)
+        }
         let phase = Phase(rawValue: status.phase.rawValue) ?? .listening
         let detail = status.detail.isEmpty ? (utterances.last ?? "") : status.detail
         show(phase, status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
@@ -443,7 +449,7 @@ final class SessionController: ObservableObject {
         self.phase = phase
         self.label = label
         self.heard = heard
-        island.set(.init(phase: phase, label: label, heard: heard, countdown: countdown))
+        island.set(.init(phase: phase, label: label, heard: String(heard.prefix(220)), countdown: countdown))
     }
 
     private func describe(_ error: Error) -> String {

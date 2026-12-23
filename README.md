@@ -6,6 +6,10 @@
 
 > **iOS 26 fork** · Download the device build from a successful [ios26 workflow](https://github.com/hernsa/stardive/actions/workflows/ios26.yml?query=branch%3Aios26). The upstream release links and iOS 27 instructions below refer to the original project.
 >
+> **Replies on iOS 26** · Answers, results and errors stay at the top of Stardive until the next Talk session. Expand Earlier replies to review up to 20 items. Turn on Reply banners and allow alerts to see a preview while another app is open. iOS controls banner visibility and Lock Screen previews. The latest notification replaces the previous one. Leave banners off for sensitive tasks.
+>
+> If iCTRL cannot snapshot the accessibility tree, Stardive retries the screen read once and can use on-device text recognition. Text recognition can miss icons and misread controls. Keep countdowns enabled and watch each action.
+>
 > **Codex browser (legacy)** · Select **Provider → ChatGPT → Codex browser (legacy)** and sign in on the phone. Sign out of any active Stardive connection first. This uses the legacy Codex public OAuth client and Codex backend, so the consent screen may say Codex. Only approve a login you started. Stardive identifies itself as the request originator. It stores its own session in Keychain and sends commands and screen content to OpenAI. Availability depends on your account and continued backend support. No desktop token import or API key is needed. Choose Apple Speech for key-free voice input.
 >
 > On the home screen choose **Provider → ChatGPT → Continue with ChatGPT**. Choose your workspace in the browser and allow plan usage if offered. Tap the pencil to give this connection a local name. To add a different workspace, sign out, then choose **Use another workspace → Add workspace**. Access depends on [plan and workspace permissions](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites).

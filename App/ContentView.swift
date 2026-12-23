@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var session: SessionController
     @ObservedObject private var auth = ChatGPTAuth.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingSettings = false
 
     var body: some View {
@@ -32,27 +33,36 @@ struct ContentView: View {
                 .frame(height: 6)
                 .padding(.horizontal, 48)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    QuickProviderControls()
-                        .disabled(!session.canConfigure)
-                    ModelPickers()
-                        .disabled(!session.canConfigure)
-
-                    ForEach(Array(session.utterances.enumerated()), id: \.offset) { _, text in
-                        Text(text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Color.clear.frame(height: 0).id("reply-top")
+                        if let latest = session.replies.items.first {
+                            ReplyCard(item: latest)
+                            if session.replies.items.count > 1 {
+                                DisclosureGroup("Earlier replies") {
+                                    ForEach(session.replies.items.dropFirst()) { item in
+                                        ReplyCard(item: item)
+                                    }
+                                }
+                            }
+                        }
+                        if !session.isRunning && !session.isStarting {
+                            ReplyBannerToggle()
+                        }
+                        sessionControls
                     }
-                    if session.isRunning, !session.heard.isEmpty, session.heard != session.utterances.last {
-                        Text(session.heard)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
+                    .padding(.horizontal, 20)
+                }
+                .onChange(of: session.replies.items.first?.id) { _, _ in
+                    proxy.scrollTo("reply-top", anchor: .top)
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        ReplyBanners.shared.clear()
+                        if !session.replies.items.isEmpty { proxy.scrollTo("reply-top", anchor: .top) }
                     }
                 }
-                .padding(.horizontal, 20)
             }
 
             if !session.problem.isEmpty {
@@ -65,22 +75,7 @@ struct ContentView: View {
                     .padding(.horizontal, 24)
             }
 
-            Button {
-                Task {
-                    if session.isRunning || session.isStarting { await session.stop() } else { await session.start() }
-                }
-            } label: {
-                Label(buttonTitle, systemImage: session.isRunning || session.isStarting ? "stop.fill" : "waveform")
-                    .font(.title3.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(session.isRunning || session.isStarting ? .red : .blue)
-            .disabled(session.isStopping || auth.isBusy)
-            .accessibilityIdentifier("talk-button")
-            .padding(.horizontal, 24)
-            .padding(.bottom, 24)
+            talkButton
         }
         .accessibilityHidden(showingSettings)
         .sheet(isPresented: $showingSettings) {
@@ -92,6 +87,45 @@ struct ContentView: View {
         }
         .onChange(of: session.actionChoice) { session.settingsDidChange() }
         .onChange(of: session.voiceChoice) { session.settingsDidChange() }
+    }
+
+    @ViewBuilder private var sessionControls: some View {
+        QuickProviderControls()
+            .disabled(!session.canConfigure)
+        ModelPickers()
+            .disabled(!session.canConfigure)
+
+        ForEach(Array(session.utterances.enumerated()), id: \.offset) { _, text in
+            Text(text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        }
+        if session.isRunning, session.phase == .listening, !session.heard.isEmpty, session.heard != session.utterances.last {
+            Text(session.heard)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+        }
+    }
+
+    private var talkButton: some View {
+        Button {
+            Task {
+                if session.isRunning || session.isStarting { await session.stop() } else { await session.start() }
+            }
+        } label: {
+            Label(buttonTitle, systemImage: session.isRunning || session.isStarting ? "stop.fill" : "waveform")
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(session.isRunning || session.isStarting ? .red : .blue)
+        .disabled(session.isStopping || auth.isBusy)
+        .accessibilityIdentifier("talk-button")
+        .padding(.horizontal, 24)
+        .padding(.bottom, 24)
     }
 
     private var buttonTitle: String {

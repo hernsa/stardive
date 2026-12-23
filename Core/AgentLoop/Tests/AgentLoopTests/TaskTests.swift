@@ -300,8 +300,8 @@ final class TaskTests: XCTestCase {
     }
 
     func testALongErrorIsCutToOneShortLine() {
-        let text = TaskFailure.describe(FakeFailure(String(repeating: "x", count: 300) + "\nsecond line"))
-        XCTAssertEqual(text.count, 120)
+        let text = TaskFailure.describe(FakeFailure(String(repeating: "x", count: 1200) + "\nsecond line"))
+        XCTAssertEqual(text.count, 1024)
         XCTAssertTrue(text.hasSuffix("\u{2026}"))
         XCTAssertEqual(TaskFailure.describe(URLError(.timedOut)), URLError(.timedOut).localizedDescription)
     }
