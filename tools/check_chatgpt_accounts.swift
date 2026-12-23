@@ -19,6 +19,13 @@ struct CheckAccounts {
         precondition(store.accepts(client: "c", subject: "other"))
         store.remember(first)
         precondition(store.current?.label == "Personal")
+        var legacy = ChatGPTAccounts.Account(client: ChatGPTAccounts.codexClient, subject: "other", label: "Codex")
+        legacy.tokens = .init(access: "test", refresh: "test", id: "test", scope: "", expires: Date())
+        store.remember(legacy)
+        precondition(store.current?.isCodex == true && store.accounts.count == 3)
+        legacy.tokens = nil
+        store.remember(legacy)
+        precondition(store.accounts.count == 2 && store.current?.isCodex == false)
         print("ChatGPT registration isolation passed")
     }
 }

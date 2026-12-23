@@ -21,12 +21,24 @@ final class ChatGPTAuthBrowser: NSObject, @preconcurrency SFSafariViewController
     private var redirect = ""
     private var client: String?
 
+    private enum CallbackError: Error { case portBusy }
+    private var legacy: Bool { client == ChatGPTAccounts.codexClient }
+
     func authorize(client: String?, host: String, nonce: String, challenge: String) async throws -> Grant {
+        self.client = client
+        do {
+            return try await listen(port: legacy ? 1455 : .any, host: host, nonce: nonce, challenge: challenge)
+        } catch CallbackError.portBusy {
+            guard legacy else { throw ChatGPTAuthError.browser }
+            return try await listen(port: 1457, host: host, nonce: nonce, challenge: challenge)
+        }
+    }
+
+    private func listen(port: NWEndpoint.Port, host: String, nonce: String, challenge: String) async throws -> Grant {
         let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
         let server = try NWListener(using: parameters)
         listener = server
-        self.client = client
         return try await withCheckedThrowingContinuation { continuation in
             pending = continuation
             server.newConnectionHandler = { [weak self] connection in
@@ -38,6 +50,8 @@ final class ChatGPTAuthBrowser: NSObject, @preconcurrency SFSafariViewController
                     switch status {
                     case .ready:
                         self.open(host: host, nonce: nonce, challenge: challenge)
+                    case .failed(.posix(.EADDRINUSE)) where port == 1455:
+                        self.finish(.failure(CallbackError.portBusy))
                     case .failed:
                         self.finish(.failure(ChatGPTAuthError.browser))
                     default: break
@@ -69,6 +83,18 @@ final class ChatGPTAuthBrowser: NSObject, @preconcurrency SFSafariViewController
         ]
         if client == nil { fields["agent_name_hint"] = "Stardive" }
         var url = URLComponents(string: "https://auth.openai.com/api/accounts/authorize")!
+        if legacy {
+            redirect = "http://localhost:\(port.rawValue)/auth/callback"
+            url = URLComponents(string: "https://auth.openai.com/oauth/authorize")!
+            fields = [
+                "client_id": ChatGPTAccounts.codexClient, "response_type": "code",
+                "redirect_uri": redirect, "state": state, "nonce": nonce,
+                "scope": "openid profile email offline_access",
+                "code_challenge_method": "S256", "code_challenge": challenge,
+                "id_token_add_organizations": "true", "codex_cli_simplified_flow": "true",
+                "originator": "stardive"
+            ]
+        }
         url.queryItems = fields.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let target = url.url else { finish(.failure(ChatGPTAuthError.browser)); return }
         let safari = SFSafariViewController(url: target)
@@ -118,7 +144,7 @@ final class ChatGPTAuthBrowser: NSObject, @preconcurrency SFSafariViewController
         guard fields["state"] == state else { return nil }
         if fields["error"] != nil { return .failure(ChatGPTAuthError.denied) }
         guard let code = fields["code"], !code.isEmpty, let issued = fields["client_id"] ?? client,
-              !issued.isEmpty, issued != "dynamic_agent_client", client == nil || issued == client
+              !issued.isEmpty, issued != "dynamic_agent_client", (issued == ChatGPTAccounts.codexClient) == legacy, client == nil || issued == client
         else { return .failure(ChatGPTAuthError.identity) }
         return .success(Grant(client: issued, redirect: redirect, code: code))
     }

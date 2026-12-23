@@ -22,6 +22,20 @@ enum ChatGPTAuthIdentity {
         return output + value
     }
 
+    // Only used for routing after token exchange. Identity verification below
+    // always uses the signed ID token and the original login nonce.
+    static func accountID(_ token: String) -> String? {
+        let parts = token.components(separatedBy: ".")
+        guard parts.count == 3, let bytes = try? decoded(parts[1]),
+              let claims = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return nil }
+        let auth = claims["https://api.openai.com/auth"] as? [String: Any]
+        let orgs = claims["organizations"] as? [[String: Any]]
+        let value = (claims["chatgpt_account_id"] as? String) ?? (auth?["chatgpt_account_id"] as? String)
+            ?? (orgs?.first?["id"] as? String)
+        guard let value, !value.isEmpty, value.utf8.allSatisfy({ $0 > 32 && $0 < 127 }) else { return nil }
+        return value
+    }
+
     static func subject(idToken: String, client: String, nonce: String) async throws -> String {
         let parts = idToken.components(separatedBy: ".")
         guard parts.count == 3,

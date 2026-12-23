@@ -250,8 +250,9 @@ final class SessionController: ObservableObject {
         if actionBackend == .chatGPT {
             let auth = ChatGPTAuth.shared
             guard auth.isSignedIn else { throw Failure.signInRequired }
-            return RetryingActionModel(ChatGPTActionModel(model: directModel) {
-                try await auth.accessToken()
+            let sessionID = auth.sessionID
+            return RetryingActionModel(ChatGPTActionModel(model: directModel, route: auth.route) {
+                try await auth.accessToken(for: sessionID)
             })
         }
         if actionBackend != .openRouter {

@@ -97,7 +97,7 @@ struct ChatGPTControls: View {
                 }
             } else if auth.isSignedIn {
                 HStack {
-                    Label("Using ChatGPT plan", systemImage: "checkmark.circle.fill")
+                    Label(auth.isCodex ? "Codex browser (legacy)" : "Using ChatGPT plan", systemImage: "checkmark.circle.fill")
                         .font(.subheadline)
                     Spacer()
                     Button("Sign out") { confirmLogout = true }
@@ -109,6 +109,7 @@ struct ChatGPTControls: View {
                 } label: {
                     Label(auth.activeLabel, systemImage: "pencil")
                 }
+                .disabled(auth.isCodex)
                 .alert("Name this workspace", isPresented: $rename) {
                     TextField("Workspace name", text: $label)
                     Button("Save") { auth.rename(label) }
@@ -142,6 +143,13 @@ struct ChatGPTControls: View {
                     Text("Continue with ChatGPT").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                Button("Codex browser (legacy)") {
+                    selection.wrappedValue = ""
+                    Task { await auth.signIn(legacy: true) }
+                }
+                .buttonStyle(.bordered)
+                Text("Legacy sign-in may appear as Codex in your browser. Use it only if you started this login in Stardive.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 if !auth.labels.isEmpty {
                     Text("Last used · \(auth.activeLabel)").font(.footnote)
                     Menu("Use another workspace") {
@@ -171,8 +179,9 @@ struct ChatGPTControls: View {
             loadFailed = false
             guard auth.isSignedIn else { return }
             do {
-                let token = try await auth.accessToken()
-                let entries = try await ChatGPTActionModel.catalog(accessToken: token)
+                let route = auth.route
+                let token = try await auth.accessToken(for: auth.sessionID)
+                let entries = try await ChatGPTActionModel.catalog(accessToken: token, route: route)
                 try Task.checkCancellation()
                 models = entries
                 loadFailed = entries.isEmpty

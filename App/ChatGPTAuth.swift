@@ -1,3 +1,4 @@
+import ActionModels
 import Combine
 import CryptoKit
 import Foundation
@@ -27,6 +28,10 @@ final class ChatGPTAuth: ObservableObject {
     private typealias Account = ChatGPTAccounts.Account
     @Published private var store = ChatGPTAccounts()
     private var account: Account? { store.current }
+    var isCodex: Bool { account?.isCodex == true }
+    var route: ChatGPTActionModel.Route {
+        isCodex ? .codex(accountID: account?.codexAccountID) : .plan
+    }
     var activeLabel: String { account?.label ?? "ChatGPT" }
     var labels: [String] { store.accounts.map(\.label) }
 
@@ -41,7 +46,7 @@ final class ChatGPTAuth: ObservableObject {
 
     private struct Reply: Decodable {
         let access_token: String
-        let expires_in: Double
+        let expires_in: Double?
         let id_token, scope, refresh_token: String?
     }
     private var browser: ChatGPTAuthBrowser?
@@ -69,7 +74,7 @@ final class ChatGPTAuth: ObservableObject {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    func signIn(savedLabel: String? = nil) async {
+    func signIn(savedLabel: String? = nil, legacy: Bool = false) async {
         guard !isBusy, !isSignedIn else { return }
         errorMessage = nil
         isBusy = true
@@ -84,9 +89,11 @@ final class ChatGPTAuth: ObservableObject {
         let login = ChatGPTAuthBrowser()
         browser = login
         do {
-            let grant = try await login.authorize(client: previous?.client, host: host, nonce: nonce, challenge: challenge)
+            let grant = try await login.authorize(client: legacy ? ChatGPTAccounts.codexClient : previous?.client, host: host, nonce: nonce, challenge: challenge)
             var record: Account
-            if let known = store.accounts.first(where: { $0.client == grant.client }) {
+            if legacy {
+                record = Account(client: grant.client, label: "Codex")
+            } else if let known = store.accounts.first(where: { $0.client == grant.client }) {
                 record = known
             } else {
                 var number = labels.count + 1
@@ -100,9 +107,13 @@ final class ChatGPTAuth: ObservableObject {
             guard let id = reply.id_token else { throw ChatGPTAuthError.identity }
             let subject = try await ChatGPTAuthIdentity.subject(idToken: id, client: grant.client, nonce: nonce)
             guard store.accepts(client: grant.client, subject: subject) else { throw ChatGPTAuthError.identity }
-            let tokens = try validated(reply, previous: nil)
+            let tokens = try validated(reply, previous: nil, legacy: legacy)
+            if legacy {
+                record.codexAccountID = ChatGPTAuthIdentity.accountID(id) ?? ChatGPTAuthIdentity.accountID(tokens.access)
+            }
             guard browser === login else { throw CancellationError() }
             record.subject = subject
+            sessionID = UUID()
             record.tokens = tokens
             try save(record)
         } catch is CancellationError {
@@ -121,7 +132,9 @@ final class ChatGPTAuth: ObservableObject {
         let body = fields.map { key, value in
             key + "=" + (value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
         }.joined(separator: "&")
-        var request = URLRequest(url: URL(string: "https://auth.openai.com/api/accounts/oauth/" + endpoint)!)
+        let legacy = fields["client_id"] == ChatGPTAccounts.codexClient
+        let base = legacy ? "https://auth.openai.com/oauth/" : "https://auth.openai.com/api/accounts/oauth/"
+        var request = URLRequest(url: URL(string: base + endpoint)!)
         request.httpMethod = "POST"
         request.httpBody = Data(body.utf8)
         request.timeoutInterval = 20
@@ -132,7 +145,9 @@ final class ChatGPTAuth: ObservableObject {
 
     private func exchange(_ fields: [String: String]) async throws -> Reply {
         var fields = fields
-        fields["resource"] = "https://api.openai.com/v1"
+        if fields["client_id"] != ChatGPTAccounts.codexClient {
+            fields["resource"] = "https://api.openai.com/v1"
+        }
         let (data, status) = try await post("token", fields: fields)
         guard status == 200 else {
             if status == 400 || status == 401 { throw ChatGPTAuthError.login }
@@ -142,17 +157,27 @@ final class ChatGPTAuth: ObservableObject {
         return try JSONDecoder().decode(Reply.self, from: data)
     }
 
-    private func validated(_ reply: Reply, previous: Tokens?) throws -> Tokens {
+    private func validated(_ reply: Reply, previous: Tokens?, legacy: Bool) throws -> Tokens {
         let scope = reply.scope ?? previous?.scope ?? ""
-        guard scope.split(separator: " ").contains("chatgpt.tokens.use.direct") else { throw ChatGPTAuthError.denied }
+        let lifetime = reply.expires_in ?? (legacy ? 3600 : 0)
+        guard legacy || scope.split(separator: " ").contains("chatgpt.tokens.use.direct") else { throw ChatGPTAuthError.denied }
         guard let refresh = reply.refresh_token ?? previous?.refresh, !refresh.isEmpty,
-              let id = previous?.id ?? reply.id_token, !reply.access_token.isEmpty, reply.expires_in > 0
+              let id = previous?.id ?? reply.id_token, !reply.access_token.isEmpty, lifetime > 0
         else { throw ChatGPTAuthError.login }
         return Tokens(access: reply.access_token, refresh: refresh, id: id, scope: scope,
-                      expires: Date().addingTimeInterval(reply.expires_in))
+                      expires: Date().addingTimeInterval(lifetime))
     }
 
-    func accessToken() async throws -> String {
+    private(set) var sessionID = UUID()
+
+    func accessToken(for expected: UUID) async throws -> String {
+        guard expected == sessionID else { throw CancellationError() }
+        let token = try await accessToken()
+        guard expected == sessionID, isSignedIn else { throw CancellationError() }
+        return token
+    }
+
+    private func accessToken() async throws -> String {
         guard !isBusy, var current = account, let tokens = current.tokens else { throw ChatGPTAuthError.login }
         if tokens.expires.timeIntervalSinceNow > 90 { return tokens.access }
         if let renewal { return try await renewal.value }
@@ -161,7 +186,7 @@ final class ChatGPTAuth: ObservableObject {
             do {
                 let reply = try await exchange(["grant_type": "refresh_token", "client_id": current.client,
                                                 "refresh_token": tokens.refresh])
-                let replacement = try validated(reply, previous: tokens)
+                let replacement = try validated(reply, previous: tokens, legacy: current.isCodex)
                 current.tokens = replacement
                 try save(current)
                 guard !isBusy else { throw CancellationError() }
@@ -179,6 +204,7 @@ final class ChatGPTAuth: ObservableObject {
     func signOut() {
         guard !isBusy, isSignedIn else { return }
         isBusy = true
+        sessionID = UUID()
         signingOut = true
         isSignedIn = false
         errorMessage = nil
@@ -201,7 +227,9 @@ final class ChatGPTAuth: ObservableObject {
                 errorMessage = ChatGPTAuthError.keychain.localizedDescription
                 return
             }
-            if !revoked { errorMessage = "Signed out locally. Disconnect Stardive in ChatGPT Settings to confirm revocation." }
+            if !revoked && current.isCodex {
+                errorMessage = "Signed out locally. Couldn’t confirm Codex session revocation."
+            } else if !revoked { errorMessage = "Signed out locally. Disconnect Stardive in ChatGPT Settings to confirm revocation." }
         }
     }
 }

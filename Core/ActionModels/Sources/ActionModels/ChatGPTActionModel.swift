@@ -15,23 +15,44 @@ public struct ChatGPTActionModel: ActionModel {
         return URLSession(configuration: config)
     }()
 
+    public enum Route: Sendable {
+        case plan
+        case codex(accountID: String?)
+
+        func request(path: String, token: String) -> URLRequest {
+            var request: URLRequest
+            switch self {
+            case .plan:
+                request = URLRequest(url: URL(string: "https://api.openai.com/v1/" + path)!)
+            case .codex(let accountID):
+                let query = path == "models" ? "?client_version=0.180.0" : ""
+                request = URLRequest(url: URL(string: "https://chatgpt.com/backend-api/codex/" + path + query)!)
+                request.setValue("stardive", forHTTPHeaderField: "originator")
+                request.setValue(accountID, forHTTPHeaderField: "ChatGPT-Account-Id")
+            }
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            return request
+        }
+    }
+
+    private let route: Route
     private let model: String
     private let accessToken: @Sendable () async throws -> String
     public var name: String { model.isEmpty ? "ChatGPT" : "ChatGPT · \(model)" }
 
-    public init(model: String, accessToken: @escaping @Sendable () async throws -> String) {
+    public init(model: String, route: Route = .plan, accessToken: @escaping @Sendable () async throws -> String) {
+        self.route = route
         self.model = model.trimmingCharacters(in: .whitespacesAndNewlines)
         self.accessToken = accessToken
     }
 
-    public static func models(accessToken: String) async throws -> [String] {
-        let entries = try await catalog(accessToken: accessToken)
+    public static func models(accessToken: String, route: Route = .plan) async throws -> [String] {
+        let entries = try await catalog(accessToken: accessToken, route: route)
         return entries.map(\.slug)
     }
 
-    public static func catalog(accessToken: String) async throws -> [Entry] {
-        var request = URLRequest(url: URL(string: "https://api.openai.com/v1/models")!)
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+    public static func catalog(accessToken: String, route: Route = .plan) async throws -> [Entry] {
+        let request = route.request(path: "models", token: accessToken)
         let (data, response) = try await session.data(for: request)
         try validate(response)
         return try decodeCatalog(data)
@@ -64,7 +85,7 @@ public struct ChatGPTActionModel: ActionModel {
         }
     }
 
-    static func makeRequest(_ input: ModelRequest, model: String, token: String) throws -> URLRequest {
+    static func makeRequest(_ input: ModelRequest, model: String, token: String, route: Route = .plan) throws -> URLRequest {
         let prompt = ActionPrompt.userText(for: input, coordinates: .points)
         var content = [["type": "input_text", "text": prompt]]
         if let jpeg = input.observation.jpeg {
@@ -75,9 +96,8 @@ public struct ChatGPTActionModel: ActionModel {
             "model": model, "stream": true, "store": false,
             "instructions": ActionPrompt.system(coordinates: .points), "input": [message]
         ]
-        var request = URLRequest(url: URL(string: "https://api.openai.com/v1/responses")!)
+        var request = route.request(path: "responses", token: token)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -91,12 +111,12 @@ public struct ChatGPTActionModel: ActionModel {
                     let token = try await accessToken()
                     var selected = model
                     if selected.isEmpty {
-                        let choices = try await Self.models(accessToken: token)
+                        let choices = try await Self.models(accessToken: token, route: route)
                         guard let first = choices.first else { throw ActionModelError.badReply("No ChatGPT models") }
                         selected = first
                     }
                     try Task.checkCancellation()
-                    let post = try Self.makeRequest(request, model: selected, token: token)
+                    let post = try Self.makeRequest(request, model: selected, token: token, route: route)
                     let start = ContinuousClock.now
                     let (bytes, response) = try await Self.session.bytes(for: post)
                     try Self.validate(response)

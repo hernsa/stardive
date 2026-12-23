@@ -6,6 +6,8 @@
 
 > **iOS 26 fork** · Download the device build from a successful [ios26 workflow](https://github.com/hernsa/stardive/actions/workflows/ios26.yml?query=branch%3Aios26). The upstream release links and iOS 27 instructions below refer to the original project.
 >
+> **Codex browser (legacy)** · Select **Provider → ChatGPT → Codex browser (legacy)** and sign in on the phone. Sign out of any active Stardive connection first. This uses the legacy Codex public OAuth client and Codex backend, so the consent screen may say Codex. Only approve a login you started. Stardive identifies itself as the request originator. It stores its own session in Keychain and sends commands and screen content to OpenAI. Availability depends on your account and continued backend support. No desktop token import or API key is needed. Choose Apple Speech for key-free voice input.
+>
 > On the home screen choose **Provider → ChatGPT → Continue with ChatGPT**. Choose your workspace in the browser and allow plan usage if offered. Tap the pencil to give this connection a local name. To add a different workspace, sign out, then choose **Use another workspace → Add workspace**. Access depends on [plan and workspace permissions](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites).
 >
 > To use an API key, select **OpenAI API**, **Google Gemini** or **OpenRouter**, then tap the key button to add, test, replace or remove it. Choose **Apple Speech** for voice without a separate transcription key. Stop the session to change providers. ChatGPT never falls back to a paid API key. Commands and screen content are shared with the chosen action provider. Keep countdowns on and close sensitive apps first.

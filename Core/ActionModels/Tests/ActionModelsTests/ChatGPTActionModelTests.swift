@@ -24,6 +24,24 @@ final class ChatGPTActionModelTests: XCTestCase {
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("input_image"))
     }
 
+    func testLegacyCodexRouting() throws {
+        let route = ChatGPTActionModel.Route.codex(accountID: "test-account")
+        let models = route.request(path: "models", token: "test")
+        XCTAssertEqual(models.url?.host, "chatgpt.com")
+        XCTAssertEqual(models.url?.path, "/backend-api/codex/models")
+        XCTAssertEqual(models.value(forHTTPHeaderField: "ChatGPT-Account-Id"), "test-account")
+        let screen = Observation(jpeg: Data([1]), width: 320, height: 640, elements: [],
+                                 appBundleID: "test", keyboardVisible: false)
+        let post = try ChatGPTActionModel.makeRequest(.init(instruction: "Open Maps", observation: screen),
+            model: "example", token: "test", route: route)
+        XCTAssertEqual(post.url?.absoluteString, "https://chatgpt.com/backend-api/codex/responses")
+        XCTAssertEqual(post.value(forHTTPHeaderField: "Authorization"), "Bearer test")
+        XCTAssertEqual(post.value(forHTTPHeaderField: "ChatGPT-Account-Id"), "test-account")
+        let plan = ChatGPTActionModel.Route.plan.request(path: "models", token: "other")
+        XCTAssertEqual(plan.url?.host, "api.openai.com")
+        XCTAssertNil(plan.value(forHTTPHeaderField: "ChatGPT-Account-Id"))
+    }
+
     private let delta = #"data: {"type":"response.output_text.delta","delta":"tap 3\n"}"# + "\n\n"
 
     func testCompleted() async throws {
