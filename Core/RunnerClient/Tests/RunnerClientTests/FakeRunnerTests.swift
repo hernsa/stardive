@@ -166,6 +166,7 @@ final class FakeRunnerTests: XCTestCase {
             case "screen_text": return .result(["data": "AQID", "items": .array([
                 ["label": "outside", "x": 500, "y": 20, "width": 30, "height": 20],
                 ["label": "5", "x": 100, "y": 200, "width": 30, "height": 20]])])
+            case "screenshot": return .result(["data": "BAUG", "point_width": 414, "point_height": 896])
             default: return .rpcError(code: -32601, message: "Unexpected call")
             }
         }
