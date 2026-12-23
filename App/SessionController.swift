@@ -59,11 +59,12 @@ final class SessionController: ObservableObject {
     @Published private(set) var isStarting = false
     @Published private(set) var isStopping = false
     @Published private(set) var isRunning = false
-    var canConfigure: Bool { !isRunning && !isStarting && !isStopping }
+    var canConfigure: Bool { !isRunning && !isStarting && !isStopping && !isAnswering }
     @Published private(set) var phase: Phase = .listening
     @Published private(set) var label = "Idle"
     @Published private(set) var heard = ""
     @Published private(set) var utterances: [String] = []
+    @Published private(set) var isAnswering = false
     @Published private(set) var replies = SessionReplies()
     @Published private(set) var problem = ""
     @Published private(set) var level: Float = 0
@@ -394,6 +395,34 @@ final class SessionController: ObservableObject {
             log.add("speech failed: \(reason)")
             problem = reason
             await stop()
+        }
+    }
+
+    func submit(_ text: String, askOnly: Bool) async {
+        guard !isAnswering, !isStarting, !isStopping else { return }
+        if isRunning, let loop {
+            if askOnly {
+                utterances.append(text)
+                await loop.handle(question: text)
+            } else {
+                await inject(utterance: text)
+            }
+            return
+        }
+        guard askOnly else { return }
+        isAnswering = true
+        label = "Thinking"
+        utterances.append(text)
+        defer {
+            label = "Idle"
+            isAnswering = false
+        }
+        do {
+            let answer = try await AgentLoop.answer(text, model: makeModel())
+            replies.receive(.init(phase: .acting, label: "Answering", detail: answer))
+            replies.receive(.init(phase: .done, label: "Done", detail: answer))
+        } catch {
+            replies.receive(.init(phase: .error, label: "Model Error", detail: describe(error)))
         }
     }
 

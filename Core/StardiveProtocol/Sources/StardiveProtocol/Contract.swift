@@ -175,12 +175,14 @@ public struct ModelRequest: Sendable {
     /// True while the user is still speaking: `instruction` then ends with their words so far,
     /// cut off mid-sentence, and the model is asked again as they say more.
     public var sentenceUnfinished: Bool
+    public var answerOnly: Bool
 
-    public init(instruction: String, observation: Observation, history: [CompletedStep] = [], sentenceUnfinished: Bool = false) {
+    public init(instruction: String, observation: Observation, history: [CompletedStep] = [], sentenceUnfinished: Bool = false, answerOnly: Bool = false) {
         self.instruction = instruction
         self.observation = observation
         self.history = history
         self.sentenceUnfinished = sentenceUnfinished
+        self.answerOnly = answerOnly
     }
 }
 

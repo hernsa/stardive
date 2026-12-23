@@ -6,6 +6,8 @@ struct ContentView: View {
     @ObservedObject private var auth = ChatGPTAuth.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingSettings = false
+    @State private var typedRequest = ""
+    @State private var usesScreen = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -23,7 +25,7 @@ struct ContentView: View {
                             .disabled(!session.canConfigure)
                             .padding(.trailing, 20)
                     }
-                Text(session.isRunning || session.isStarting ? session.label : "Tap Talk, then leave the app and speak.")
+                Text(session.isRunning || session.isStarting || session.isAnswering ? session.label : "Tap Talk, then leave the app and speak.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -75,6 +77,7 @@ struct ContentView: View {
                     .padding(.horizontal, 24)
             }
 
+            requestField
             talkButton
         }
         .accessibilityHidden(showingSettings)
@@ -109,6 +112,35 @@ struct ContentView: View {
         }
     }
 
+    private var requestField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if session.isRunning {
+                Toggle("Use screen and controls", isOn: $usesScreen)
+                    .font(.footnote)
+            }
+            HStack {
+                TextField(usesScreen && session.isRunning ? "Type a command" : "Type a question",
+                          text: $typedRequest)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.send)
+                    .onSubmit(sendRequest)
+                    .accessibilityIdentifier("typed-request")
+                Button("Send", systemImage: "arrow.up.circle.fill", action: sendRequest)
+                    .labelStyle(.iconOnly)
+                    .disabled(typedRequest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(.horizontal, 24)
+        .disabled(session.isAnswering || session.isStarting || session.isStopping || auth.isBusy)
+    }
+
+    private func sendRequest() {
+        let text = typedRequest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        typedRequest = ""
+        Task { await session.submit(text, askOnly: !usesScreen || !session.isRunning) }
+    }
+
     private var talkButton: some View {
         Button {
             Task {
@@ -122,7 +154,7 @@ struct ContentView: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(session.isRunning || session.isStarting ? .red : .blue)
-        .disabled(session.isStopping || auth.isBusy)
+        .disabled(session.isStopping || session.isAnswering || auth.isBusy)
         .accessibilityIdentifier("talk-button")
         .padding(.horizontal, 24)
         .padding(.bottom, 24)

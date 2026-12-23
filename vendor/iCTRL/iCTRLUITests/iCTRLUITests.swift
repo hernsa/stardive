@@ -264,7 +264,10 @@ final class iCTRLUITests: XCTestCase, UNUserNotificationCenterDelegate {
         // that copy are what degrade 15-20x under thermal pressure,
         // while encoding barely moves. Compressing at the source
         // keeps the big buffer out of this process entirely.
-        if let frame = Self.grabJPEGFrame() { return (frame.image, frame.jpeg) }
+        guard !LockStateMonitor.shared().isLocked else { return nil }
+        if let frame = Self.grabJPEGFrame(), Self.isScreenFrame(frame.image) {
+            return (frame.image, frame.jpeg)
+        }
         // Otherwise take the bitmap directly, still skipping the
         // PNG round-trip that `.image` would do. Also private, and
         // also behind an ObjC @try: on an OS where the selector
@@ -280,8 +283,14 @@ final class iCTRLUITests: XCTestCase, UNUserNotificationCenterDelegate {
                   img.cgImage != nil else { return }  // encoder needs CGImage
             fast = img
         }
-        if let img = fast { return (img, nil) }
-        return (shot.image, nil)
+        if let img = fast, Self.isScreenFrame(img) { return (img, nil) }
+        let image = shot.image
+        return Self.isScreenFrame(image) ? (image, nil) : nil
+    }
+
+    static func isScreenFrame(_ image: UIImage) -> Bool {
+        guard let pixels = image.cgImage else { return false }
+        return pixels.width > 2 && pixels.height > 2
     }
 
     private static var lifecycleObserved = false

@@ -1467,14 +1467,17 @@ class ActionHandler {
                 fullImage = img
                 scopedTo = bid
             } else {
-                fullImage = XCUIScreen.main.screenshot().image
+                guard let frame = iCTRLUITests.captureFrame() else { return missingScreenFrame() }
+                fullImage = frame
                 scopedTo = nil
                 iCTRLUITests.logBuffer.append("📸 app-scoped screenshot for \(bid) slow/failed — fell back to full screen")
             }
         } else {
-            fullImage = XCUIScreen.main.screenshot().image
+            guard let frame = iCTRLUITests.captureFrame() else { return missingScreenFrame() }
+            fullImage = frame
             scopedTo = nil
         }
+        guard iCTRLUITests.isScreenFrame(fullImage) else { return missingScreenFrame() }
         if scopedTo == nil { readFrame = ScreenSettle.frame(from: fullImage) }
 
         // Resize on the server to targetScale so the client gets a smaller PNG.
@@ -7363,7 +7366,7 @@ class ActionHandler {
         let frame = pointSize
         var image: UIImage?
         let shotStart = nowMonotonic
-        _ = ObjCException.catching { image = XCUIScreen.main.screenshot().image }
+        _ = ObjCException.catching { image = iCTRLUITests.captureFrame() }
         let shotMs = (nowMonotonic - shotStart) * 1000
         readFrame = image.flatMap(ScreenSettle.frame(from:))
         guard let cg = image?.cgImage else { return nil }
@@ -7414,6 +7417,10 @@ class ActionHandler {
         return (items, shotMs, ocrMs)
     }
 
+    private func missingScreenFrame() -> ([String: JSONValue]?, JSONRPCError?) {
+        (nil, .serverError("iCTRL received no usable screen frame. Keep the iPhone unlocked and restart the iCTRL runner if this persists."))
+    }
+
     private func screenText(_ cmd: ActionCommand) -> ([String: JSONValue]?, JSONRPCError?) {
         let frame = pointSize
         var image: UIImage?
@@ -7421,11 +7428,11 @@ class ActionHandler {
         // Same capture as `screenshot`: XCUIScreen never blocks on quiescence,
         // and crucially does NOT go through the accessibility channel — which is
         // the whole reason this method can succeed when page_source cannot.
-        _ = ObjCException.catching { image = XCUIScreen.main.screenshot().image }
+        _ = ObjCException.catching { image = iCTRLUITests.captureFrame() }
         let shotMs = (nowMonotonic - shotStart) * 1000
         readFrame = image.flatMap(ScreenSettle.frame(from:))
         guard let cg = image?.cgImage else {
-            return (nil, .serverError("Could not capture the screen for OCR."))
+            return missingScreenFrame()
         }
 
         let ocrStart = nowMonotonic
@@ -7526,6 +7533,11 @@ class ActionHandler {
             ]),
             "hint": .string(hint),
         ]
+        // Supply the same frame Vision read so the model and OCR coordinates agree.
+        if cmd.format == "jpeg", let image {
+            let jpeg = Self.encodeJPEG(image, targetPixels: frame, quality: 0.5)
+            result["data"] = .string(jpeg.base64EncodedString())
+        }
         if !overlayText.isEmpty { result["overlay_text"] = .array(overlayText) }
         // A captcha drawn outside the tree is only in the pixels (its coverage can be near zero).
         let tBlock = nowMonotonic

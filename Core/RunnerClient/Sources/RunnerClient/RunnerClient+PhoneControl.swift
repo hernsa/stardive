@@ -28,7 +28,7 @@ extension RunnerClient: PhoneControl {
         let params: [String: JSONValue] = shallow
             ? ["visible_only": true, "max_depth": 18, "max_children": 201]
             : ["visible_only": true]
-        async let page = call("page_source", params)
+        async let page = call("page_source", params, timeout: 8)
         let image = includeImage ? try await screenshot() : nil
         var tree = try await page
         // After a long feed, iCTRL can suppress the whole tree for a minute, even
@@ -72,7 +72,12 @@ extension RunnerClient: PhoneControl {
         }
         let app = before["system"]?["foreground_app"]?.stringValue ?? ""
         let start = Date()
-        let result = try await call("screen_text")
+        let result: [String: JSONValue]
+        do {
+            result = try await call("screen_text", includeImage ? ["format": "jpeg"] : [:], timeout: 8)
+        } catch RunnerError.rpc(-32000, let message) where message.contains("image is too small") {
+            throw RunnerError.screenUnavailable
+        }
         try Task.checkCancellation()
         var elements: [ScreenElement] = []
         for item in result["items"]?.arrayValue ?? [] {
@@ -86,16 +91,26 @@ extension RunnerClient: PhoneControl {
         guard !elements.isEmpty else {
             throw RunnerError.invalidResponse("No readable controls or text. Unlock the phone and restart iCTRL.")
         }
-        let image = includeImage ? try await screenshot() : nil
+        var jpeg: Data?
+        if includeImage {
+            if let encoded = result["data"]?.stringValue, let frame = Data(base64Encoded: encoded), !frame.isEmpty {
+                jpeg = frame
+            } else {
+                let image = try await screenshot()
+                guard (image.width ?? width) == width, (image.height ?? height) == height else {
+                    throw RunnerError.invalidResponse("Screen size changed during text recognition. Try again.")
+                }
+                jpeg = image.jpeg
+            }
+        }
         let after = try await call("device_info")
         if after["system"]?["screen_locked"]?.boolValue == true { throw RunnerError.phoneLocked }
         guard (after["system"]?["foreground_app"]?.stringValue ?? "") == app,
-              after["point_width"]?.doubleValue == width, after["point_height"]?.doubleValue == height,
-              (image?.width ?? width) == width, (image?.height ?? height) == height else {
+              after["point_width"]?.doubleValue == width, after["point_height"]?.doubleValue == height else {
             throw RunnerError.invalidResponse("Screen changed during text recognition. Try again.")
         }
         try Task.checkCancellation()
-        return Observation(jpeg: image?.jpeg, width: width, height: height, elements: elements,
+        return Observation(jpeg: jpeg, width: width, height: height, elements: elements,
                            appBundleID: app, capturedAt: start)
     }
 
@@ -150,7 +165,7 @@ extension RunnerClient: PhoneControl {
     }
 
     private func screenshot() async throws -> (jpeg: Data, width: Double?, height: Double?) {
-        let shot = try await call("screenshot", ["format": "jpeg", "scale": 1, "quality": 0.5])
+        let shot = try await call("screenshot", ["format": "jpeg", "scale": 1, "quality": 0.5], timeout: 8)
         guard let encoded = shot["data"]?.stringValue, let jpeg = Data(base64Encoded: encoded) else {
             throw RunnerError.invalidResponse("screenshot returned no base64 image data")
         }

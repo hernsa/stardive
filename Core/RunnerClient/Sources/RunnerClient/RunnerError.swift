@@ -26,6 +26,7 @@ public enum RunnerError: Error, Equatable, LocalizedError {
     case invalidResponse(String)
     /// `Action.open(app:)` failed because the phone is locked; apps open only once it is unlocked.
     case phoneLocked
+    case screenUnavailable
     /// `Action.tap(element:)` named a number the observation does not list.
     case unknownElement(Int, listed: Int)
     /// The action is the agent loop's to handle, not the phone's (`confirm`, `say`, `done`).
@@ -51,6 +52,8 @@ public enum RunnerError: Error, Equatable, LocalizedError {
             "The runner rejected the request with HTTP \(status) (\(code)): \(message)"
         case .invalidResponse(let detail):
             "The runner's reply could not be read: \(detail)"
+        case .screenUnavailable:
+            "iCTRL returned no usable image. Keep the iPhone awake and unlocked. Restart the runner if it keeps happening."
         case .phoneLocked:
             "The phone is locked, so no app can be opened until it is unlocked."
         case .unknownElement(let index, let listed):

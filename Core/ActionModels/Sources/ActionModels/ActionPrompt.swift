@@ -73,6 +73,14 @@ public enum ActionPrompt {
     /// per line as `<n> <Kind> "<label>" at <cx>,<cy>`. Positions are in `coordinates`. The
     /// screenshot is sent separately.
     public static func userText(for request: ModelRequest, coordinates: ModelCoordinates = .points) -> String {
+        if request.answerOnly {
+            return """
+            Answer this request in the user's language without using the phone. No screen was shared.
+            Reply with one say action containing the answer and one done action. If a screen or phone
+            action is required, say that Control needs to be used. Do not invent an observation.
+            Request: \(request.instruction)
+            """
+        }
         let observation = request.observation
         var text = request.sentenceUnfinished
             ? "Instruction (unfinished, the user is still speaking): \(request.instruction)\n"

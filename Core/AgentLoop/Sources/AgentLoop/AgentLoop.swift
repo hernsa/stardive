@@ -140,6 +140,10 @@ public actor AgentLoop {
             return
         }
 
+        if Self.isAnswerOnly(heard) {
+            handle(question: heard)
+            return
+        }
         let now = clock.now()
         if var current = assignment, !current.isSpoken, activeTurn?.assignmentID == current.id {
             // A turn is already working from this sentence's partial transcript. It carries on
@@ -152,6 +156,45 @@ public actor AgentLoop {
             return
         }
         begin(heard, isSpoken: true, at: now)
+    }
+
+    /// Uses the same provider and reply cards without asking the runner for a screen.
+    public func handle(question: String) {
+        let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        assignment = nil
+        emit(.thinking(about: text))
+        startWork { await self.answerQuestion(text) }
+    }
+
+    private func answerQuestion(_ text: String) async {
+        do {
+            let answer = try await Self.answer(text, model: model)
+            try Task.checkCancellation()
+            emit(.acting(.say(text: answer), detail: answer))
+            emit(.done(answer))
+        } catch {
+            guard !Task.isCancelled else { return }
+            emit(.failed(.model(TaskFailure.describe(error))))
+        }
+        await returnToListening()
+    }
+
+    public static func answer(_ question: String, model: any ActionModel) async throws -> String {
+        let screen = Observation(jpeg: nil, width: 0, height: 0, elements: [])
+        let request = ModelRequest(instruction: question, observation: screen, answerOnly: true)
+        var answer: String?
+        for try await event in model.actions(for: request) {
+            try Task.checkCancellation()
+            guard case .action(let action) = event else { continue }
+            if case .say(let text) = action, answer == nil,
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                answer = text
+            }
+            if case .done = action { break }
+        }
+        guard let answer else { throw TaskFailure.model("The model did not return an answer.") }
+        return answer
     }
 
     /// Starts a turn on `heard`: a correction of the current task while it accepts one,
@@ -186,6 +229,14 @@ public actor AgentLoop {
         startWork { await self.run(turn) }
     }
 
+    private static func isAnswerOnly(_ utterance: String) -> Bool {
+        let words = Transcript.words(utterance).map { $0.lowercased() }
+        return words.starts(with: ["just", "answer"]) ||
+            words.suffix(2).elementsEqual(["just", "answer"]) ||
+            words.suffix(3).elementsEqual(["just", "answer", "me"]) ||
+            (!words.isEmpty && words.allSatisfy { ["hi", "hello", "hey"].contains($0) })
+    }
+
     /// Call with each partial transcript while the user is speaking.
     ///
     /// With `startsWhileSpeaking`, a partial of two or more words that is not a local command
@@ -214,7 +265,7 @@ public actor AgentLoop {
             speechMoved()
             return
         }
-        guard LocalCommand(utterance: heard) == nil else { return }
+        guard LocalCommand(utterance: heard) == nil, !Self.isAnswerOnly(heard) else { return }
         if config.startsWhileSpeaking, Transcript.words(heard).count >= 2 {
             begin(heard, isSpoken: false, at: now)
             return
